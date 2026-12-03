@@ -46,29 +46,10 @@ export default function AdminDashboard() {
   const hasError = queries.some((query) => query.isError);
 
   return (
-<<<<<<< HEAD
-    <div className="container py-4">
-      <h4 className="fw-bold mb-1">Admin Dashboard</h4>
-      <p className="text-muted">Pending approvals overview</p>
-      <div className="row g-3 mb-4">
-        {cards.map(({ label, count, to, color }) => (
-          <div key={label} className="col-md-4 col-lg">
-            <Link to={to} className="text-decoration-none">
-              <div className={`card border-0 shadow-sm border-start border-4 border-${color} h-100`}>
-                <div className="card-body">
-                  <p className="text-muted small">{label}</p>
-                  <span className={`fs-2 fw-bold text-${color}`}>{count}</span>
-                </div>
-              </div>
-            </Link>
-          </div>
-        ))}
-=======
     <div className="container dashboard-shell py-4 text-start">
       <div className="dashboard-header">
         <h4 className="fw-bold mb-1 text-white">Admin Dashboard</h4>
         <p className="text-white">Institution overview and pending approvals</p>
->>>>>>> bb06b2d849fd5ba99afd16dcd8b64f4aac779a51
       </div>
       {hasError && (
         <div className="alert alert-danger" role="alert">
