@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { isAxiosError } from "axios";
 import { getMyResults, getGPA } from "../../api/results";
+import { downloadTranscript } from "../../api/reports";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import type { Result, GPAResponse, SemesterGPA } from "../../types";
 
@@ -59,6 +61,8 @@ export default function StudentResultsPage() {
   const [gpaData, setGpaData] = useState<GPAResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [downloadingTranscript, setDownloadingTranscript] = useState(false);
+  const [transcriptError, setTranscriptError] = useState("");
 
   useEffect(() => {
     Promise.all([
@@ -68,6 +72,32 @@ export default function StudentResultsPage() {
       .catch(() => setError("Failed to load your results."))
       .finally(() => setLoading(false));
   }, []);
+
+  async function handleDownloadTranscript() {
+    setDownloadingTranscript(true);
+    setTranscriptError("");
+    try {
+      const { data, headers } = await downloadTranscript();
+      const url = URL.createObjectURL(data);
+      const anchor = document.createElement("a");
+      const disposition = headers["content-disposition"];
+      const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? "transcript.pdf";
+      anchor.href = url;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setTranscriptError(
+        isAxiosError(err) && err.response?.status === 503
+          ? "Transcript PDF generation is temporarily unavailable. Please try again later."
+          : "Could not download your transcript. Please try again."
+      );
+    } finally {
+      setDownloadingTranscript(false);
+    }
+  }
 
   if (loading) return <LoadingSpinner />;
   if (error) return (
@@ -98,8 +128,22 @@ export default function StudentResultsPage() {
             Approved results only — semester by semester, with GPA and CGPA
           </p>
         </div>
-        <Link to="/student/dashboard" className="btn btn-outline-secondary btn-sm text-white">← Dashboard</Link>
+        <div className="d-flex gap-2">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleDownloadTranscript}
+            disabled={downloadingTranscript}
+          >
+            {downloadingTranscript ? "Preparing transcript…" : "Download transcript"}
+          </button>
+          <Link to="/student/dashboard" className="btn btn-outline-secondary btn-sm text-white">← Dashboard</Link>
+        </div>
       </div>
+
+      {transcriptError && (
+        <div className="alert alert-warning py-2" role="alert">{transcriptError}</div>
+      )}
 
       {results.length === 0 ? (
         <div className="alert alert-info">
