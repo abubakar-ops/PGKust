@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getNotifications, markAllRead, markRead } from "../api/notifications";
+import { getApiErrorMessage } from "../api/errorMessage";
 import type { Notification } from "../types";
 
 const navigation = {
@@ -55,8 +56,8 @@ export default function Navbar() {
           setNotifications(data.results);
           setNotificationError("");
         })
-        .catch(() => {
-          if (active) setNotificationError("Notifications could not be loaded.");
+        .catch((err: unknown) => {
+          if (active) setNotificationError(getApiErrorMessage(err, "Notifications could not be loaded."));
         });
     }
     return () => { active = false; };
@@ -85,8 +86,8 @@ export default function Navbar() {
         setUnread(data.count);
         setNotifications(data.results);
         setNotificationError("");
-      } catch {
-        setNotificationError("This notification could not be marked as read.");
+      } catch (err) {
+        setNotificationError(getApiErrorMessage(err, "This notification could not be marked as read."));
       }
     }
     setShowDropdown(false);
@@ -101,8 +102,8 @@ export default function Navbar() {
       setUnread(data.count);
       setNotifications(data.results);
       setNotificationError("");
-    } catch {
-      setNotificationError("Notifications could not be marked as read.");
+    } catch (err) {
+      setNotificationError(getApiErrorMessage(err, "Notifications could not be marked as read."));
     }
   };
 
