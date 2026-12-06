@@ -4,6 +4,7 @@ import { isAxiosError } from "axios";
 import { getMyResults, getGPA } from "../../api/results";
 import { downloadTranscript } from "../../api/reports";
 import LoadingSpinner from "../../components/LoadingSpinner";
+import { useAuth } from "../../context/AuthContext";
 import type { Result, GPAResponse, SemesterGPA } from "../../types";
 
 const SEMESTER_LABEL: Record<string, string> = {
@@ -57,6 +58,7 @@ function TrendArrow({ current, previous }: { current: number; previous: number |
 }
 
 export default function StudentResultsPage() {
+  const { user } = useAuth();
   const [results, setResults] = useState<Result[]>([]);
   const [gpaData, setGpaData] = useState<GPAResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -78,10 +80,14 @@ export default function StudentResultsPage() {
     setTranscriptError("");
     try {
       const { data, headers } = await downloadTranscript();
+      const disposition = headers["content-disposition"];
+      const profile = user?.profile;
+      const matricNumber = profile && "matric_number" in profile ? profile.matric_number : null;
+      const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1]
+        ?? (matricNumber ? `transcript_${matricNumber}.pdf` : null);
+      if (!filename) throw new Error("Transcript filename is unavailable.");
       const url = URL.createObjectURL(data);
       const anchor = document.createElement("a");
-      const disposition = headers["content-disposition"];
-      const filename = disposition?.match(/filename="?([^";]+)"?/i)?.[1] ?? "transcript.pdf";
       anchor.href = url;
       anchor.download = filename;
       document.body.appendChild(anchor);
@@ -135,7 +141,7 @@ export default function StudentResultsPage() {
             onClick={handleDownloadTranscript}
             disabled={downloadingTranscript}
           >
-            {downloadingTranscript ? "Preparing transcript…" : "Download transcript"}
+            {downloadingTranscript ? "Preparing transcript…" : "Download transcript (PDF)"}
           </button>
           <Link to="/student/dashboard" className="btn btn-outline-secondary btn-sm text-white">← Dashboard</Link>
         </div>
