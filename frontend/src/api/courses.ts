@@ -18,6 +18,8 @@ export const getAvailableAllocations = () =>
 export const getMyAllocations = () => api.get<CourseAllocation[]>("/courses/allocations/");
 export const getMaterials = (allocationPk: number) =>
   api.get<CourseMaterial[]>(`/courses/materials/${allocationPk}/`);
+export const downloadMaterial = (materialId: number) =>
+  api.get<Blob>(`/courses/materials/${materialId}/download/`, { responseType: "blob" });
 export const getRecentMaterials = (limit = 5) =>
   api.get<CourseMaterial[]>("/courses/materials/recent/", { params: { limit } });
 export const uploadMaterial = (allocationPk: number, formData: FormData) =>
