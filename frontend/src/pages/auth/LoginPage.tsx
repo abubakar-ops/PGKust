@@ -5,7 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import Alert from "../../components/Alert";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const message = (location.state as { message?: string } | null)?.message ?? "";
@@ -44,6 +44,7 @@ export default function LoginPage() {
                   <p className="text-muted small mb-0">Computer Science Postgraduate Management System</p>
                 </div>
                 <Alert message={error} />
+                <Alert message={sessionError} />
                 <Alert type="success" message={message} />
                 <form onSubmit={(e) => void handleSubmit(e)}>
                   <div className="mb-3">
