@@ -222,7 +222,7 @@ export interface CourseMaterial {
   course_title: string;
   title: string;
   description: string;
-  file: string;
+  file?: string;
   file_available: boolean;
   can_delete: boolean;
   uploaded_at: string;

@@ -5,6 +5,7 @@ import { getGPA } from "../../api/results";
 import { getFeeStatus } from "../../api/fees";
 import { getMyEnrollments, getRecentMaterials } from "../../api/courses";
 import LoadingSpinner from "../../components/LoadingSpinner";
+import MaterialDownloadButton from "../../components/MaterialDownloadButton";
 import type { GPAResponse, FeePayment, Enrollment, StudentProfile, CourseMaterial } from "../../types";
 
 function CGPABadge({ cgpa, classification }: { cgpa: string | undefined; classification?: string }) {
@@ -134,9 +135,7 @@ export default function StudentDashboard() {
                       </span>
                     </div>
                     {m.file_available ? (
-                      <a href={m.file} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-outline-primary">
-                        View
-                      </a>
+                      <MaterialDownloadButton material={m} className="btn btn-sm btn-outline-primary" label="Download" />
                     ) : (
                       <span className="text-danger small">File unavailable</span>
                     )}

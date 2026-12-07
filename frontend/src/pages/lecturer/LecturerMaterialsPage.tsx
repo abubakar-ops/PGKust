@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { deleteMaterial, getMyAllocations, getMaterials, uploadMaterial } from "../../api/courses";
 import LoadingSpinner from "../../components/LoadingSpinner";
+import MaterialDownloadButton from "../../components/MaterialDownloadButton";
 import type { CourseAllocation, CourseMaterial } from "../../types";
 
 function requestFailureMessage(error: unknown, fallback: string) {
@@ -205,7 +206,7 @@ export default function LecturerMaterialsPage() {
             {materials.map((m) => (
               <li key={m.id} className="list-group-item d-flex justify-content-between align-items-center py-3 gap-3">
                 <div>
-                  <span className="me-2 fs-5">{fileIcon(m.file)}</span>
+                  <span className="me-2 fs-5">{fileIcon(m.file ?? "")}</span>
                   <span className="fw-semibold">{m.title}</span>
                   {m.description && (
                     <div className="text-muted small ms-4" style={{ whiteSpace: "pre-wrap" }}>
@@ -220,14 +221,7 @@ export default function LecturerMaterialsPage() {
                 </div>
                 <div className="d-flex align-items-center gap-2 flex-shrink-0">
                   {m.file_available ? (
-                    <a
-                      href={m.file}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-sm btn-outline-primary"
-                    >
-                      Download
-                    </a>
+                    <MaterialDownloadButton material={m} className="btn btn-sm btn-outline-primary" label="Download" />
                   ) : (
                     <span className="text-danger small">File missing from media storage</span>
                   )}

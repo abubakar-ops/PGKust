@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { dropEnrollment, getMaterials, getMyEnrollments } from "../../api/courses";
 import LoadingSpinner from "../../components/LoadingSpinner";
+import MaterialDownloadButton from "../../components/MaterialDownloadButton";
 import type { CourseMaterial, Enrollment } from "../../types";
 
 function StatusBadge({ status }: { status: Enrollment["status"] }) {
@@ -63,7 +64,7 @@ function CourseMaterialsRow({ allocationId }: { allocationId: number }) {
           className="list-group-item d-flex justify-content-between align-items-center py-2 ps-4"
         >
           <div>
-            <span className="me-2">{fileIcon(material.file)}</span>
+            <span className="me-2">{fileIcon(material.file ?? "")}</span>
             <span>{material.title}</span>
             {material.description && (
               <div className="text-muted small ms-4" style={{ whiteSpace: "pre-wrap" }}>
@@ -79,14 +80,7 @@ function CourseMaterialsRow({ allocationId }: { allocationId: number }) {
             </span>
           </div>
           {material.file_available ? (
-            <a
-              href={material.file}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-sm btn-outline-primary"
-            >
-              Download
-            </a>
+            <MaterialDownloadButton material={material} className="btn btn-sm btn-outline-primary" label="Download" />
           ) : (
             <span className="text-danger small">File unavailable</span>
           )}
