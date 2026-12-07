@@ -1,5 +1,13 @@
 # React + Vite
 
+## Cookie-based authentication
+
+This frontend requires the I-14 cookie-auth backend and must not be deployed
+against the older token-in-body API. Serve the frontend and API on the same
+origin, use HTTPS, and allow JavaScript to read the `csrftoken` cookie so the
+client can send the CSRF header. Existing localStorage tokens are removed;
+users must sign in again when switching to cookie authentication.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

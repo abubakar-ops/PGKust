@@ -2,13 +2,15 @@ import {
   createContext, useContext, useState, useEffect, useCallback,
   type ReactNode,
 } from "react";
+import { isAxiosError } from "axios";
 import { login as apiLogin, logout as apiLogout, getMe } from "../api/auth";
-import { clearAuthTokens } from "../api/client";
+import { clearAuthTokens, getAccessToken, hasCsrfCookie, refreshAuthToken, setAccessToken } from "../api/client";
 import type { AuthUser } from "../types";
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  sessionError: string;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   loadUser: () => Promise<void>;
@@ -21,15 +23,23 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState("");
 
   const loadUser = useCallback(async () => {
-    if (!localStorage.getItem("access")) { setLoading(false); return; }
     try {
+      if (!getAccessToken()) {
+        if (!hasCsrfCookie()) return;
+        await refreshAuthToken();
+      }
       const { data } = await getMe();
       setUser(data);
-    } catch {
+      setSessionError("");
+    } catch (error) {
       clearAuthTokens();
       setUser(null);
+      if (!isAxiosError(error) || (error.response?.status !== 400 && error.response?.status !== 401)) {
+        setSessionError("Could not restore your session. Please sign in again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -38,9 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { void loadUser(); }, [loadUser]);
 
   const login = async (email: string, password: string): Promise<AuthUser> => {
+    setSessionError("");
     const { data } = await apiLogin(email, password);
-    localStorage.setItem("access", data.access);
-    localStorage.setItem("refresh", data.refresh);
+    setAccessToken(data.access);
     try {
       const me = await getMe();
       setUser(me.data);
@@ -53,20 +63,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
-    try { await apiLogout(localStorage.getItem("refresh") ?? ""); } catch { /* noop */ }
-    clearAuthTokens();
+    await apiLogout();
     setUser(null);
   };
 
   const updateUser = (updatedUser: AuthUser) => setUser(updatedUser);
   const clearSession = () => {
-    localStorage.clear();
+    clearAuthTokens();
     setUser(null);
   };
 
   return (
     <AuthContext.Provider value={{
-      user, loading, login, logout, loadUser, updateUser, clearSession,
+      user, loading, sessionError, login, logout, loadUser, updateUser, clearSession,
     }}>
       {children}
     </AuthContext.Provider>

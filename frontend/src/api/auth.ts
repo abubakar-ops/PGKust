@@ -1,13 +1,12 @@
-import api from "./client";
+import api, { logoutWithCookie } from "./client";
 import type { AuthUser, StudentProfile, StudentReview, LecturerProfile } from "../types";
 
-export interface LoginResponse { access: string; refresh: string; }
+export interface LoginResponse { access: string; }
 
 export const login = (email: string, password: string) =>
   api.post<LoginResponse>("/auth/login/", { email, password });
 
-export const logout = (refresh: string) =>
-  api.post("/auth/logout/", { refresh });
+export const logout = () => logoutWithCookie();
 
 export const getMe = () =>
   api.get<AuthUser>("/accounts/me/");

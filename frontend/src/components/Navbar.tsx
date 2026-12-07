@@ -41,6 +41,8 @@ export default function Navbar() {
   const [unread, setUnread] = useState(0);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [notificationError, setNotificationError] = useState("");
+  const [logoutError, setLogoutError] = useState("");
+  const [loggingOut, setLoggingOut] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -73,8 +75,16 @@ export default function Navbar() {
   }, []);
 
   const handleLogout = async () => {
-    await logout();
-    navigate("/login");
+    setLogoutError("");
+    setLoggingOut(true);
+    try {
+      await logout();
+      navigate("/login");
+    } catch {
+      setLogoutError("Could not sign out. Please try again.");
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   const handleOpenNotification = async (notification: Notification) => {
@@ -220,7 +230,8 @@ export default function Navbar() {
                 {user.first_name} {user.last_name}
               </Link>
             </div>
-            <button className="btn btn-logout btn-sm w-100" onClick={() => void handleLogout()}>
+            {logoutError && <div className="alert alert-danger small mt-2" role="alert">{logoutError}</div>}
+            <button className="btn btn-logout btn-sm w-100" disabled={loggingOut} onClick={() => void handleLogout()}>
               <i className="bi bi-box-arrow-right nav-icon" />
               <span className="nav-label">Logout</span>
             </button>
