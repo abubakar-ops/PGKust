@@ -29,13 +29,28 @@ const emptyDraft: APRDraft = {
   publications: "", issues_concerns: "", next_year_plan: "",
 };
 
+const resubmissionReady = import.meta.env.VITE_APR_RESUBMISSION_READY === "true";
+
 function message(error: unknown, fallback: string): string {
-  if (!isAxiosError<{ detail?: string; errors?: { detail?: string } }>(error)) return fallback;
-  return error.response?.data?.detail || error.response?.data?.errors?.detail || fallback;
+  if (!isAxiosError<Record<string, unknown>>(error)) return fallback;
+  const data = error.response?.data;
+  if (!data) return fallback;
+  const errors = data.errors && typeof data.errors === "object" && !Array.isArray(data.errors)
+    ? data.errors as Record<string, unknown> : data;
+  if (typeof data.detail === "string") return data.detail;
+  if (typeof errors.detail === "string") return errors.detail;
+  const labels = [["year_of_study", "Year of study"], ...FIELDS] as const;
+  const fieldErrors = labels.flatMap(([field, label]) => {
+    const value = errors[field];
+    return Array.isArray(value) && value.every((item) => typeof item === "string")
+      ? [`${label}: ${value.join(" ")}`] : [];
+  });
+  return fieldErrors.join(" ") || fallback;
 }
 
 function DraftForm({ report, onClose }: { report?: AnnualProgressReport; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const [formError, setFormError] = useState("");
   const [form, setForm] = useState<APRDraft>(report ? {
     year_of_study: report.year_of_study,
     research_progress: report.research_progress,
@@ -45,7 +60,15 @@ function DraftForm({ report, onClose }: { report?: AnnualProgressReport; onClose
     next_year_plan: report.next_year_plan,
   } : emptyDraft);
   const mutation = useMutation({
-    mutationFn: (draft: APRDraft) => report ? updateAPR(report.id, draft) : createAPR(draft),
+    mutationFn: (draft: APRDraft) => {
+      if (!report) return createAPR(draft);
+      const changes: Partial<APRDraft> = {};
+      if (draft.year_of_study !== report.year_of_study) changes.year_of_study = draft.year_of_study;
+      for (const [field] of FIELDS) {
+        if (draft[field] !== report[field]) changes[field] = draft[field];
+      }
+      return updateAPR(report.id, changes);
+    },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["annual-progress"] });
       onClose();
@@ -54,13 +77,24 @@ function DraftForm({ report, onClose }: { report?: AnnualProgressReport; onClose
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFormError("");
+    if (report && form.year_of_study === report.year_of_study &&
+      FIELDS.every(([field]) => form[field] === report[field])) {
+      if (report.status === "REJECTED") {
+        setFormError("Make at least one change before saving the rejected report.");
+      } else {
+        onClose();
+      }
+      return;
+    }
     mutation.mutate(form);
   }
 
   return (
     <div className="card mb-4">
       <div className="card-body">
-        <h5>{report ? "Edit draft" : "Create draft for the current session"}</h5>
+        <h5>{report?.status === "REJECTED" ? "Edit rejected report" : report ? "Edit draft" : "Create draft for the current session"}</h5>
+        {formError && <Alert message={formError} />}
         {mutation.isError && <Alert message={message(mutation.error, "Could not save your draft. Please try again.")} />}
         <form onSubmit={submit}>
           <label className="form-label" htmlFor="apr-year">Year of study</label>
@@ -107,6 +141,7 @@ function ReportCard({ report, role, onEdit, editing }: {
   });
 
   const canSubmit = role === "STUDENT" && report.status === "DRAFT";
+  const canEditRejected = role === "STUDENT" && report.status === "REJECTED" && resubmissionReady;
   const canEndorse = role === "LECTURER" && report.status === "SUBMITTED";
   const canDecide = role === "ADMIN" && report.status === "SUPERVISOR_ENDORSED";
   return (
@@ -126,7 +161,9 @@ function ReportCard({ report, role, onEdit, editing }: {
         {report.supervisor_comments && <p><strong>Supervisor comments:</strong> {report.supervisor_comments}</p>}
         {report.coordinator_comments && <p><strong>Coordinator comments:</strong> {report.coordinator_comments}</p>}
         {role === "STUDENT" && report.status === "REJECTED" && (
-          <div className="alert alert-warning">Resubmission is not yet available. Contact your coordinator for guidance.</div>
+          <div className="alert alert-warning">{canEditRejected
+            ? "Edit and save this report to return it to draft, then submit it again."
+            : "Resubmission is not yet available. Contact your coordinator for guidance."}</div>
         )}
         {mutation.isError && <Alert message={message(mutation.error, "Could not update this report. Please try again.")} />}
         {(canEndorse || canDecide) && (
@@ -137,6 +174,7 @@ function ReportCard({ report, role, onEdit, editing }: {
           </div>
         )}
         <div className="d-flex gap-2 flex-wrap">
+          {canEditRejected && <button className="btn btn-outline-primary" type="button" onClick={onEdit} disabled={mutation.isPending || editing}>Edit rejected report</button>}
           {canSubmit && <>
             <button className="btn btn-outline-primary" type="button" onClick={onEdit} disabled={mutation.isPending || editing}>Edit draft</button>
             <button className="btn btn-primary" type="button" onClick={() => mutation.mutate("submit")} disabled={mutation.isPending || editing}>Submit to supervisor</button>
@@ -172,7 +210,8 @@ export default function AnnualProgressPage() {
     user.role === "STUDENT" || (user.role === "LECTURER" && report.status === "SUBMITTED") ||
     (user.role === "ADMIN" && report.status === "SUPERVISOR_ENDORSED"),
   );
-  const selected = typeof editing === "number" ? reports.data.find((report) => report.id === editing && report.status === "DRAFT") : undefined;
+  const selected = typeof editing === "number" ? reports.data.find((report) =>
+    report.id === editing && (report.status === "DRAFT" || (resubmissionReady && report.status === "REJECTED"))) : undefined;
 
   return (
     <div className="container py-4" style={{ maxWidth: 900 }}>

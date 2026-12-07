@@ -12,7 +12,7 @@ export const createAPR = (data: APRDraft) =>
   api.post<AnnualProgressReport>("/reports/apr/create/", data);
 export const getAPR = (pk: number) =>
   api.get<AnnualProgressReport>(`/reports/apr/${pk}/`);
-export const updateAPR = (pk: number, data: APRDraft) =>
+export const updateAPR = (pk: number, data: Partial<APRDraft>) =>
   api.patch<AnnualProgressReport>(`/reports/apr/${pk}/`, data);
 export const submitAPR = (pk: number) =>
   api.post(`/reports/apr/${pk}/submit/`);
