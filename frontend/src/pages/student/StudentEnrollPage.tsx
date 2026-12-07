@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { getAvailableAllocations, enroll } from "../../api/courses";
+import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import Alert from "../../components/Alert";
 import type { AvailableAllocation } from "../../types";
@@ -21,8 +22,8 @@ export default function StudentEnrollPage() {
     try {
       const data = await fetchAllocations();
       setAllocations(data);
-    } catch {
-      setError("Failed to load available courses.");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Failed to load available courses."));
     } finally {
       setLoading(false);
     }
@@ -34,8 +35,8 @@ export default function StudentEnrollPage() {
       .then((data) => {
         if (active) setAllocations(data);
       })
-      .catch(() => {
-        if (active) setError("Failed to load available courses.");
+      .catch((err: unknown) => {
+        if (active) setError(getApiErrorMessage(err, "Failed to load available courses."));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -52,8 +53,7 @@ export default function StudentEnrollPage() {
       setSuccess("Enrollment request submitted. Await admin approval.");
       await load();
     } catch (err) {
-      const detail = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail;
-      setError(detail ?? "Enrollment failed. Please try again.");
+      setError(getApiErrorMessage(err, "Enrollment failed. Please try again."));
     } finally {
       setEnrollingId(null);
     }
