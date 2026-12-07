@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
 import { useQuery } from "@tanstack/react-query";
-import { adminApproveFee, adminFeeList } from "../../api/fees";
+import { adminApproveFee, adminFeeList, getFeeReceipt } from "../../api/fees";
 import Alert from "../../components/Alert";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import type { FeePayment, PaymentStatus } from "../../types";
@@ -25,6 +25,7 @@ export default function AdminFeesPage() {
   const [statusFilter, setStatusFilter] = useState<FeeStatusFilter>("PENDING");
   const [actionError, setActionError] = useState("");
   const [actingId, setActingId] = useState<number | null>(null);
+  const [viewingReceiptId, setViewingReceiptId] = useState<number | null>(null);
   const [rejectingId, setRejectingId] = useState<number | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
@@ -69,6 +70,31 @@ export default function AdminFeesPage() {
       setActionError(getApiErrorMessage(err, "Could not reject this payment."));
     } finally {
       setActingId(null);
+    }
+  };
+
+  const handleViewReceipt = async (feeId: number) => {
+    setActionError("");
+    const viewer = window.open("", "_blank");
+    if (!viewer) {
+      setActionError("Allow pop-ups to view the receipt.");
+      return;
+    }
+    viewer.opener = null;
+    setViewingReceiptId(feeId);
+    try {
+      const { data } = await getFeeReceipt(feeId);
+      if (!["application/pdf", "image/jpeg", "image/png"].includes(data.type.toLowerCase())) {
+        throw new Error("Unsupported receipt format.");
+      }
+      const url = URL.createObjectURL(data);
+      viewer.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      viewer.close();
+      setActionError("Could not open this receipt. Please check the file and try again.");
+    } finally {
+      setViewingReceiptId(null);
     }
   };
 
@@ -132,6 +158,16 @@ export default function AdminFeesPage() {
                       <span className={`badge ${STATUS_BADGE[fee.status]}`}>{fee.status}</span>
                     </td>
                     <td className="text-end">
+                      {fee.receipt_file && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-primary mb-2"
+                          disabled={viewingReceiptId !== null}
+                          onClick={() => void handleViewReceipt(fee.id)}
+                        >
+                          {viewingReceiptId === fee.id ? "Opening…" : "View receipt"}
+                        </button>
+                      )}
                       {fee.status === "PENDING" && (
                         rejectingId === fee.id ? (
                           <div className="d-flex flex-column align-items-end gap-2">
