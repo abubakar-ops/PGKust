@@ -4,9 +4,13 @@ import { isAxiosError } from "axios";
 import { getAvailableAllocations, getMyEnrollments, enroll } from "../../api/courses";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import Alert from "../../components/Alert";
+import { useAuth } from "../../context/AuthContext";
 import type { AvailableAllocation, Enrollment } from "../../types";
 
 export default function StudentEnrollPage() {
+  const { user } = useAuth();
+  const isPhd = user?.role === "STUDENT" && !!user.profile &&
+    "programme" in user.profile && user.profile.programme === "PHD";
   const [allocations, setAllocations] = useState<AvailableAllocation[]>([]);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,11 +67,10 @@ export default function StudentEnrollPage() {
         setError("Your request was submitted, but the course list could not be refreshed. Reload the page.");
       }
     } catch (err: unknown) {
-      const response = isAxiosError<{ detail?: string }>(err) ? err.response : undefined;
+      const response = isAxiosError<{ detail?: string; errors?: { detail?: string } }>(err) ? err.response : undefined;
+      const detail = response?.data?.detail ?? response?.data?.errors?.detail;
       setEnrollmentError({
-        message: typeof response?.data?.detail === "string"
-          ? response.data.detail
-          : "Enrollment failed. Please try again.",
+        message: typeof detail === "string" ? detail : "Enrollment failed. Please try again.",
         refused: response?.status === 400 || response?.status === 403,
       });
     } finally {
@@ -94,7 +97,10 @@ export default function StudentEnrollPage() {
           {enrollmentError.refused && (
             <div className="mt-2">
               <Link className="alert-link" to="/student/fees">Check fees</Link>
-              {" · "}For APR clearance, contact your supervisor.
+              {isPhd && <>
+                {" · "}<Link className="alert-link" to="/student/apr">View annual progress</Link>
+                {" · "}For APR clearance, contact your supervisor.
+              </>}
             </div>
           )}
         </div>
