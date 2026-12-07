@@ -34,6 +34,7 @@ import LecturerTimetablePage from "./pages/lecturer/LecturerTimetablePage";
 import AdminTimetablePage from "./pages/admin/AdminTimetablePage";
 import AdminAcademicPage from "./pages/admin/AdminAcademicPage";
 import AdminStudentReviewPage from "./pages/admin/AdminStudentReviewPage";
+import AnnualProgressPage from "./pages/AnnualProgressPage";
 
 function RoleRedirect() {
   const { user, loading } = useAuth();
@@ -89,6 +90,7 @@ function AppRoutes() {
             <Route path="/student/materials" element={<StudentMaterialsPage />} />
             <Route path="/student/materials/:allocationId" element={<StudentCourseMaterialsPage />} />
             <Route path="/student/fees" element={<StudentFeesPage />} />
+            <Route path="/student/apr" element={<AnnualProgressPage />} />
           </Route>
 
           {/* Lecturer */}
@@ -98,6 +100,7 @@ function AppRoutes() {
             <Route path="/lecturer/materials/:allocationId" element={<LecturerMaterialsPage />} />
             <Route path="/lecturer/results/upload" element={<LecturerResultsUploadPage />} />
             <Route path="/lecturer/timetable" element={<LecturerTimetablePage />} />
+            <Route path="/lecturer/apr" element={<AnnualProgressPage />} />
           </Route>
 
           {/* Admin */}
@@ -113,6 +116,7 @@ function AppRoutes() {
             <Route path="/admin/enrollments" element={<AdminEnrollmentsPage />} />
             <Route path="/admin/results" element={<AdminResultsPage />} />
             <Route path="/admin/timetable" element={<AdminTimetablePage />} />
+            <Route path="/admin/apr" element={<AnnualProgressPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
