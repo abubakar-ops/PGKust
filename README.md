@@ -1,5 +1,12 @@
 # React + Vite
 
+## Fee payments
+
+The student fee submission actions are disabled by default. Set
+`VITE_FEES_API_READY=true` when building the frontend only after the backend's
+I-1 and I-2 changes (including rejected receipt resubmission) have been deployed
+and verified. Configure Paystack's callback URL to return to `/student/fees`.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:
