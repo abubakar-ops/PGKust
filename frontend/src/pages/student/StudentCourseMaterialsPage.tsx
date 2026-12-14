@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { getMyEnrollments, getMaterials } from "../../api/courses";
 import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
+import MaterialDownloadButton from "../../components/MaterialDownloadButton";
 import type { Enrollment, CourseMaterial } from "../../types";
 
 function fileIcon(filename: string) {
@@ -77,7 +78,7 @@ export default function StudentCourseMaterialsPage() {
               <li key={m.id} className="list-group-item py-3">
                 <div className="d-flex justify-content-between align-items-start">
                   <div>
-                    <span className="me-2 fs-5">{fileIcon(m.file)}</span>
+                    <span className="me-2 fs-5">{fileIcon(m.file ?? "")}</span>
                     <span className="fw-semibold">{m.title}</span>
                     <div className="text-muted small ms-4">
                       <code>{m.course_code}</code> {m.course_title}
@@ -92,14 +93,7 @@ export default function StudentCourseMaterialsPage() {
                     </div>
                   </div>
                   {m.file_available ? (
-                    <a
-                      href={m.file}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-sm btn-primary text-nowrap"
-                    >
-                      View / Download
-                    </a>
+                    <MaterialDownloadButton material={m} className="btn btn-sm btn-primary text-nowrap" label="Download" />
                   ) : (
                     <span className="text-danger small">File missing from media storage</span>
                   )}
