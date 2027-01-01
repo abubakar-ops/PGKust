@@ -12,6 +12,7 @@ from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError
@@ -105,6 +106,8 @@ class MeView(APIView):
 
 class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'forgot_password'
 
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
@@ -159,6 +162,8 @@ class ForgotPasswordView(APIView):
 
 class ResetPasswordView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'reset_password'
 
     def post(self, request, uidb64, token):
         try:
@@ -225,6 +230,8 @@ class AdminDashboardStatsView(APIView):
 class StudentRegisterView(APIView):
     """POST /api/accounts/register/student/"""
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'student_registration'
 
     def post(self, request):
         serializer = StudentRegistrationSerializer(data=request.data)
@@ -262,6 +269,8 @@ class StudentRegisterView(APIView):
 class LecturerRegisterView(APIView):
     """POST /api/accounts/register/lecturer/"""
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'lecturer_registration'
 
     def post(self, request):
         serializer = LecturerRegistrationSerializer(data=request.data)
