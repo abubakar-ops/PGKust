@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.throttling import ScopedRateThrottle
 
 from accounts.permissions import IsAdmin, IsActiveStudent
 from notifications.utils import notify
@@ -88,6 +89,8 @@ class ManualPaymentView(APIView):
 class InitiateOnlinePaymentView(APIView):
     """POST /api/fees/pay/online/initialize/  — returns Paystack authorization URL."""
     permission_classes = [IsActiveStudent]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "paystack_initialization"
 
     def post(self, request):
         import requests as http_req

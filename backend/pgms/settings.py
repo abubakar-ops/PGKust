@@ -108,6 +108,20 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ),
+    # Keep general API use generous while limiting sensitive public actions.
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '120/hour',
+        'user': '1000/hour',
+        'forgot_password': '5/hour',
+        'reset_password': '10/hour',
+        'student_registration': '10/hour',
+        'lecturer_registration': '10/hour',
+        'paystack_initialization': '10/hour',
+    },
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),

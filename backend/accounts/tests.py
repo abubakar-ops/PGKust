@@ -3,12 +3,14 @@ from unittest.mock import patch
 from urllib.parse import urlsplit
 
 from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from rest_framework import status
+from rest_framework.settings import api_settings
 from rest_framework.test import APIClient, APIRequestFactory, APITestCase, force_authenticate
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -271,6 +273,7 @@ class AdminAccountListTests(APITestCase):
 
 class AccountSecurityAndProfileTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.user = CustomUser.objects.create_user(
             email='account-owner@example.com',
             password='Current-Password-123!',
@@ -289,6 +292,58 @@ class AccountSecurityAndProfileTests(APITestCase):
         self.me_url = reverse('accounts:me')
         self.change_password_url = reverse('accounts:change_password')
         self.forgot_password_url = reverse('accounts:forgot_password')
+
+    def tearDown(self):
+        cache.clear()
+        super().tearDown()
+
+    def _assert_scope_rate_exceeded(self, url, data, scope):
+        request_limit = int(api_settings.DEFAULT_THROTTLE_RATES[scope].split('/')[0])
+        for _ in range(request_limit):
+            response = self.client.post(url, data, format='json')
+            self.assertNotEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+        response = self.client.post(url, data, format='json')
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    @override_settings(
+        DEBUG=True,
+        EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+        PASSWORD_RESET_FRONTEND_URL='https://pgms.example.test',
+    )
+    def test_forgot_password_enforces_scoped_rate_limit_without_sending_email(self):
+        with patch('accounts.views.send_mail') as send_mail:
+            self._assert_scope_rate_exceeded(
+                self.forgot_password_url,
+                {'email': self.user.email},
+                'forgot_password',
+            )
+
+        request_limit = int(
+            api_settings.DEFAULT_THROTTLE_RATES['forgot_password'].split('/')[0]
+        )
+        self.assertEqual(send_mail.call_count, request_limit)
+
+    def test_reset_password_enforces_its_scoped_rate_limit(self):
+        self._assert_scope_rate_exceeded(
+            self._reset_url(),
+            {'new_password': 'weak', 'confirm_password': 'weak'},
+            'reset_password',
+        )
+
+    def test_student_registration_enforces_its_scoped_rate_limit(self):
+        self._assert_scope_rate_exceeded(
+            reverse('accounts:register_student'),
+            {},
+            'student_registration',
+        )
+
+    def test_lecturer_registration_enforces_its_scoped_rate_limit(self):
+        self._assert_scope_rate_exceeded(
+            reverse('accounts:register_lecturer'),
+            {},
+            'lecturer_registration',
+        )
 
     @override_settings(
         DEBUG=True,
