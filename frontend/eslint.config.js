@@ -13,17 +13,20 @@ export default defineConfig([
       js.configs.recommended,
       ...tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
-      reactRefresh.configs.vite,
     ],
     languageOptions: {
       globals: globals.browser,
       parser: tseslint.parser,
       parserOptions: {
-        project: ['./tsconfig.app.json'],
+        project: ['./tsconfig.app.json', './tsconfig.node.json'],
         tsconfigRootDir: import.meta.dirname,
         ecmaFeatures: { jsx: true },
       },
     },
     plugins: { '@typescript-eslint': tseslint.plugin },
+  },
+  {
+    files: ['src/**/*.tsx'],
+    extends: [reactRefresh.configs.vite],
   },
 ])

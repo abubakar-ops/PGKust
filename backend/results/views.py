@@ -1,6 +1,7 @@
 import io
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
 from django.db import transaction
 from django.http import HttpResponse
 from django.utils import timezone
@@ -16,7 +17,7 @@ from courses.models import Enrollment, CourseAllocation
 from notifications.utils import notify
 from .models import SemesterResultBatch, Result, SemesterGPA, CumulativeGPA
 from .signals import recompute_gpa_for_batch
-from .services import get_batch_progress
+from .services import get_batch_progress, get_batches_progress
 from .serializers import (
     ResultSerializer, ResultUploadSerializer, SemesterResultBatchSerializer,
     SemesterGPASerializer, CumulativeGPASerializer,
@@ -230,6 +231,12 @@ class LecturerResultExcelUploadView(APIView):
             return Response({"detail": "No file provided."}, status=400)
         if not upload.name.lower().endswith(".xlsx"):
             return Response({"detail": "Only .xlsx score sheets are accepted."}, status=400)
+        max_upload_size = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+        if upload.size > max_upload_size:
+            return Response(
+                {"detail": f"File size must not exceed {settings.MAX_UPLOAD_SIZE_MB} MB."},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
 
         try:
             wb = load_workbook(upload, data_only=True)
@@ -378,7 +385,14 @@ class BatchListView(APIView):
         s = request.query_params.get("status")
         if s:
             qs = qs.filter(status=s)
-        return Response(SemesterResultBatchSerializer(qs, many=True).data)
+        batches = list(qs)
+        progress_by_batch_id = get_batches_progress(batches)
+        serializer = SemesterResultBatchSerializer(
+            batches,
+            many=True,
+            context={"progress_by_batch_id": progress_by_batch_id},
+        )
+        return Response(serializer.data)
 
     def post(self, request):
         serializer = SemesterResultBatchSerializer(data=request.data)

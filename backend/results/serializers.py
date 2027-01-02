@@ -44,6 +44,9 @@ class SemesterResultBatchSerializer(serializers.ModelSerializer):
         return None
 
     def get_progress(self, obj):
+        progress_by_batch_id = self.context.get("progress_by_batch_id")
+        if progress_by_batch_id is not None:
+            return progress_by_batch_id[obj.id]
         return get_batch_progress(obj)
 
 

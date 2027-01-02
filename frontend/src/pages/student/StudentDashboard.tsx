@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 import { getGPA } from "../../api/results";
 import { getFeeStatus } from "../../api/fees";
 import { getMyEnrollments, getRecentMaterials } from "../../api/courses";

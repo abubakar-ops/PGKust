@@ -3,7 +3,9 @@ from io import BytesIO
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from openpyxl import load_workbook
 from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
@@ -131,6 +133,165 @@ class ResultWorkflowTests(TestCase):
 		)
 		self.assertEqual(first_course["status"], "COMPLETE")
 		self.assertEqual(first_course["lecturer"], "Lecturer0 Test")
+
+	def test_batch_list_progress_query_count_is_constant(self):
+		def list_batches():
+			request = self.factory.get("/api/results/batches/")
+			force_authenticate(request, user=self.admin)
+			with CaptureQueriesContext(connection) as queries:
+				response = BatchListView.as_view()(request)
+
+			self.assertEqual(response.status_code, 200)
+			batch_queries = [
+				query for query in queries.captured_queries
+				if "from results_semesterresultbatch"
+				in query["sql"].lower().replace('"', "")
+			]
+			self.assertEqual(len(batch_queries), 1)
+			self.assertEqual(len(queries) - len(batch_queries), 3)
+			return response, len(queries)
+
+		Result.objects.create(
+			batch=self.batch,
+			enrollment=self.allocations[0].enrollments.get(student=self.student),
+			score=Decimal("75.25"),
+		)
+		second_user = CustomUser.objects.create_user(
+			email="query-test-student@test.com",
+			password="test-password-123",
+			role="STUDENT",
+			first_name="Query",
+			last_name="Test",
+		)
+		second_student = StudentProfile.objects.create(
+			user=second_user,
+			programme="MSC",
+			matric_number="MSC-QUERY-001",
+			admission_year=2099,
+			status="ACTIVE",
+		)
+		Enrollment.objects.create(
+			student=second_student,
+			allocation=self.allocations[0],
+			status=Enrollment.Status.APPROVED,
+		)
+
+		single_response, single_query_count = list_batches()
+		self.assertEqual(len(single_response.data), 1)
+		self.assertEqual(single_query_count, 4)
+
+		second_semester_batch = SemesterResultBatch.objects.create(
+			session=self.session, semester="SECOND", programme_type="MSC"
+		)
+		second_semester_course = Course.objects.create(
+			code="CSC910",
+			title="Second Semester Course",
+			credit_units=3,
+			semester="SECOND",
+			programme=self.programme,
+		)
+		second_semester_allocation = CourseAllocation.objects.create(
+			lecturer=self.lecturers[0],
+			course=second_semester_course,
+			session=self.session,
+			semester="SECOND",
+		)
+		second_semester_enrollment = Enrollment.objects.create(
+			student=self.student,
+			allocation=second_semester_allocation,
+			status=Enrollment.Status.APPROVED,
+		)
+		Result.objects.create(
+			batch=second_semester_batch,
+			enrollment=second_semester_enrollment,
+			score=Decimal("81.50"),
+		)
+
+		phd_programme = Programme.objects.create(
+			name="Query Test Doctoral Programme", programme_type="PHD"
+		)
+		phd_batch = SemesterResultBatch.objects.create(
+			session=self.session, semester="FIRST", programme_type="PHD"
+		)
+		phd_course = Course.objects.create(
+			code="PHD901",
+			title="Doctoral Course",
+			credit_units=3,
+			semester="FIRST",
+			programme=phd_programme,
+		)
+		phd_allocation = CourseAllocation.objects.create(
+			lecturer=self.lecturers[0],
+			course=phd_course,
+			session=self.session,
+			semester="FIRST",
+		)
+		Enrollment.objects.create(
+			student=self.student,
+			allocation=phd_allocation,
+			status=Enrollment.Status.APPROVED,
+		)
+
+		other_session = AcademicSession.objects.create(
+			name="2100/2101",
+			department_fee="1000.00",
+			start_date="2100-09-01",
+			end_date="2101-08-31",
+		)
+		other_session_batch = SemesterResultBatch.objects.create(
+			session=other_session, semester="FIRST", programme_type="MSC"
+		)
+		other_session_course = Course.objects.create(
+			code="CSC911",
+			title="Next Session Course",
+			credit_units=3,
+			semester="FIRST",
+			programme=self.programme,
+		)
+		CourseAllocation.objects.create(
+			lecturer=self.lecturers[0],
+			course=other_session_course,
+			session=other_session,
+			semester="FIRST",
+		)
+
+		multiple_response, multiple_query_count = list_batches()
+		self.assertEqual(len(multiple_response.data), 4)
+		self.assertEqual(multiple_query_count, single_query_count)
+
+		progress_by_id = {
+			batch["id"]: batch["progress"] for batch in multiple_response.data
+		}
+		batches = [
+			self.batch,
+			second_semester_batch,
+			phd_batch,
+			other_session_batch,
+		]
+		for batch in batches:
+			self.assertEqual(progress_by_id[batch.id], get_batch_progress(batch))
+
+		base_course = next(
+			course for course in progress_by_id[self.batch.id]["courses"]
+			if course["allocation"] == self.allocations[0].id
+		)
+		self.assertEqual(base_course["status"], "INCOMPLETE")
+		self.assertEqual(base_course["missing_students"], [{
+			"matric_number": "MSC-QUERY-001",
+			"student_name": "Query Test",
+		}])
+		self.assertEqual(base_course["submitted_results"][0]["score"], Decimal("75.25"))
+		self.assertEqual(
+			progress_by_id[second_semester_batch.id]["courses"][0]["submitted_results"][0]["score"],
+			Decimal("81.50"),
+		)
+		self.assertEqual(
+			progress_by_id[phd_batch.id]["courses"][0]["status"], "NOT_UPLOADED"
+		)
+		self.assertEqual(
+			progress_by_id[other_session_batch.id]["courses"][0]["status"],
+			"NO_ENROLLMENTS",
+		)
 
 	def test_coordinator_can_inspect_approved_course_scores(self):
 		for lecturer, allocation in zip(self.lecturers, self.allocations):
@@ -829,6 +990,16 @@ class IncomingResultWorkflowTests(TestCase):
 		force_authenticate(request, user=lecturer.user)
 		return LecturerResultExcelUploadView.as_view()(request, allocation_pk=allocation.id)
 
+	def upload_excel_file(self, lecturer, allocation, file=None):
+		data = {"file": file} if file is not None else {}
+		request = self.factory.post(
+			f"/api/results/upload-excel/{allocation.id}/",
+			data,
+			format="multipart",
+		)
+		force_authenticate(request, user=lecturer.user)
+		return LecturerResultExcelUploadView.as_view()(request, allocation_pk=allocation.id)
+
 	def approve(self):
 		request = self.factory.post(
 			f"/api/results/batches/{self.batch.id}/approve/", {"action": "approve"}, format="json"
@@ -949,6 +1120,49 @@ class IncomingResultWorkflowTests(TestCase):
 		response = self.upload_workbook(allocation.lecturer, allocation, workbook)
 		self.assertEqual(response.status_code, 409)
 		self.assertIn("approved", response.data["detail"].lower())
+
+	def test_excel_upload_rejects_file_over_20_mb_before_loading_workbook(self):
+		allocation = self.allocations[0]
+		upload = BytesIO(b"x" * (20 * 1024 * 1024 + 1))
+		upload.name = "large_score_sheet.xlsx"
+
+		with patch("results.views.load_workbook") as load_workbook_mock:
+			response = self.upload_excel_file(allocation.lecturer, allocation, upload)
+
+		self.assertEqual(response.status_code, 413)
+		self.assertEqual(response.data["detail"], "File size must not exceed 20 MB.")
+		load_workbook_mock.assert_not_called()
+
+	def test_excel_upload_at_20_mb_reaches_workbook_loader(self):
+		allocation = self.allocations[0]
+		upload = BytesIO(b"x" * (20 * 1024 * 1024))
+		upload.name = "limit_score_sheet.xlsx"
+
+		with patch("results.views.load_workbook", side_effect=ValueError("invalid test workbook")) as load_workbook_mock:
+			response = self.upload_excel_file(allocation.lecturer, allocation, upload)
+
+		self.assertEqual(response.status_code, 400)
+		self.assertEqual(
+			response.data["detail"],
+			"Could not read the Excel file. Is it a valid .xlsx?",
+		)
+		load_workbook_mock.assert_called_once()
+
+	def test_excel_upload_missing_file_error_is_unchanged(self):
+		allocation = self.allocations[0]
+		response = self.upload_excel_file(allocation.lecturer, allocation)
+
+		self.assertEqual(response.status_code, 400)
+		self.assertEqual(response.data["detail"], "No file provided.")
+
+	def test_excel_upload_invalid_extension_error_is_unchanged(self):
+		allocation = self.allocations[0]
+		upload = BytesIO(b"not an Excel file")
+		upload.name = "score_sheet.csv"
+		response = self.upload_excel_file(allocation.lecturer, allocation, upload)
+
+		self.assertEqual(response.status_code, 400)
+		self.assertEqual(response.data["detail"], "Only .xlsx score sheets are accepted.")
 
 
 class IncomingGradingEngineBoundaryTests(TestCase):

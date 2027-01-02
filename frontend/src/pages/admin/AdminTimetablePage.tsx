@@ -37,7 +37,22 @@ export default function AdminTimetablePage() {
     setAllocations(allocationList);
   }, []);
 
-  useEffect(() => { load().catch((err: unknown) => setError(getApiErrorMessage(err, "Failed to load timetable data."))).finally(() => setLoading(false)); }, [load]);
+  useEffect(() => {
+    let active = true;
+    void Promise.all([adminGetTimetable(), adminGetAllocations()])
+      .then(([{ data: timetable }, { data: allocationList }]) => {
+        if (!active) return;
+        setEntries(timetable);
+        setAllocations(allocationList);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getApiErrorMessage(err, "Failed to load timetable data."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   function resetForm() {
     setEditing(null); setAllocation(""); setDay("MON"); setStartTime(""); setEndTime(""); setVenue("");

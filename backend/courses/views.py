@@ -71,9 +71,9 @@ class TimetableView(APIView):
                 session=session
             ).values_list("id", flat=True)
 
-        timetable = Timetable.objects.filter(
-            allocation_id__in=allocation_ids
-        ).select_related("allocation__course", "allocation__lecturer__user")
+        timetable = TimetableSerializer.setup_eager_loading(
+            Timetable.objects.filter(allocation_id__in=allocation_ids)
+        )
         return Response(TimetableSerializer(timetable, many=True).data)
 
 
@@ -140,7 +140,8 @@ class LecturerAllocationListView(APIView):
             return Response([])
         qs = CourseAllocation.objects.filter(
             lecturer=request.user.lecturer_profile, session=session
-        ).select_related("course", "session")
+        )
+        qs = CourseAllocationSerializer.setup_eager_loading(qs)
         return Response(CourseAllocationSerializer(qs, many=True).data)
 
 
@@ -347,8 +348,14 @@ class AdminAllocateCourseView(APIView):
     def post(self, request):
         serializer = CourseAllocationSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            allocation = serializer.save()
+            allocation = CourseAllocationSerializer.setup_eager_loading(
+                CourseAllocation.objects.filter(pk=allocation.pk)
+            ).get()
+            return Response(
+                CourseAllocationSerializer(allocation).data,
+                status=status.HTTP_201_CREATED,
+            )
         return Response(serializer.errors, status=400)
 
 
@@ -477,7 +484,7 @@ class AdminAllocationListView(APIView):
 
     def get(self, request):
         session_param = request.query_params.get("session")
-        qs = CourseAllocation.objects.select_related("course", "session", "lecturer__user")
+        qs = CourseAllocation.objects.all()
         if session_param:
             qs = qs.filter(session_id=session_param)
         else:
@@ -486,6 +493,7 @@ class AdminAllocationListView(APIView):
                 qs = qs.filter(session=current)
             except AcademicSession.DoesNotExist:
                 pass
+        qs = CourseAllocationSerializer.setup_eager_loading(qs)
         return Response(CourseAllocationSerializer(qs, many=True).data)
 
 
@@ -493,21 +501,24 @@ class AdminTimetableCreateView(APIView):
     permission_classes = [IsAdmin]
 
     def get(self, request):
-        qs = Timetable.objects.select_related(
-            "allocation__course__programme",
-            "allocation__lecturer__user",
-            "allocation__session",
-        )
+        qs = Timetable.objects.all()
         session_param = request.query_params.get("session")
         if session_param:
             qs = qs.filter(allocation__session_id=session_param)
+        qs = TimetableSerializer.setup_eager_loading(qs)
         return Response(TimetableSerializer(qs, many=True).data)
 
     def post(self, request):
         serializer = TimetableSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            timetable = serializer.save()
+            timetable = TimetableSerializer.setup_eager_loading(
+                Timetable.objects.filter(pk=timetable.pk)
+            ).get()
+            return Response(
+                TimetableSerializer(timetable).data,
+                status=status.HTTP_201_CREATED,
+            )
         return Response(serializer.errors, status=400)
 
 
@@ -530,8 +541,11 @@ class AdminTimetableDetailView(APIView):
             return Response({"detail": "Not found."}, status=404)
         serializer = TimetableSerializer(timetable, data=request.data, partial=True)
         if serializer.is_valid():
-            serializer.save()
-            return Response(serializer.data)
+            timetable = serializer.save()
+            timetable = TimetableSerializer.setup_eager_loading(
+                Timetable.objects.filter(pk=timetable.pk)
+            ).get()
+            return Response(TimetableSerializer(timetable).data)
         return Response(serializer.errors, status=400)
 
     def delete(self, request, pk):

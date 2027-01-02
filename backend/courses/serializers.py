@@ -1,4 +1,5 @@
 from decimal import Decimal
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 from rest_framework import serializers
 from .models import AcademicSession, Programme, Course, CourseAllocation, Timetable, Enrollment, CourseMaterial
 
@@ -81,20 +82,33 @@ class CourseAllocationSerializer(serializers.ModelSerializer):
                   "programme_name", "lecturer", "lecturer_name", "session", "session_name", "semester",
                   "enrolled_count", "result_batch_status"]
 
+    @staticmethod
+    def setup_eager_loading(queryset):
+        from results.models import SemesterResultBatch
+
+        result_batch_status = SemesterResultBatch.objects.filter(
+            session_id=OuterRef("session_id"),
+            semester=OuterRef("semester"),
+            programme_type=OuterRef("course__programme__programme_type"),
+        ).order_by().values("status")[:1]
+        return queryset.select_related(
+            "course__programme", "session", "lecturer__user"
+        ).annotate(
+            enrolled_count=Count(
+                "enrollments",
+                filter=Q(enrollments__status=Enrollment.Status.APPROVED),
+            ),
+            result_batch_status=Subquery(result_batch_status),
+        )
+
     def get_lecturer_name(self, obj):
         return obj.lecturer.user.get_full_name()
 
     def get_enrolled_count(self, obj):
-        return obj.enrollments.filter(status="APPROVED").count()
+        return obj.enrolled_count
 
     def get_result_batch_status(self, obj):
-        from results.models import SemesterResultBatch
-
-        return SemesterResultBatch.objects.filter(
-            session_id=obj.session_id,
-            semester=obj.semester,
-            programme_type=obj.course.programme.programme_type,
-        ).values_list("status", flat=True).first()
+        return obj.result_batch_status
 
 
 class AvailableAllocationSerializer(serializers.ModelSerializer):
@@ -124,6 +138,17 @@ class TimetableSerializer(serializers.ModelSerializer):
     class Meta:
         model = Timetable
         fields = ["id", "allocation", "allocation_detail", "day", "start_time", "end_time", "venue"]
+
+    @staticmethod
+    def setup_eager_loading(queryset):
+        return queryset.prefetch_related(
+            Prefetch(
+                "allocation",
+                queryset=CourseAllocationSerializer.setup_eager_loading(
+                    CourseAllocation.objects.all()
+                ),
+            )
+        )
 
     def validate(self, data):
         if self.instance is not None:
