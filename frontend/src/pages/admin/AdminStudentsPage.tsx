@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { getAllLecturers, getPendingStudents, approveStudent, updateStudent } from "../../api/auth";
 import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
@@ -24,24 +24,22 @@ export default function AdminStudentsPage() {
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const [studentsResponse, lecturersResponse] = await Promise.all([
-        getPendingStudents(),
-        getAllLecturers("ACTIVE"),
-      ]);
-      setStudents(studentsResponse.data);
-      setSupervisors(lecturersResponse.data.filter((lecturer) => lecturer.is_supervisor));
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not load pending students or supervisors."));
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    void Promise.all([getPendingStudents(), getAllLecturers("ACTIVE")])
+      .then(([studentsResponse, lecturersResponse]) => {
+        if (!active) return;
+        setStudents(studentsResponse.data);
+        setSupervisors(lecturersResponse.data.filter((lecturer) => lecturer.is_supervisor));
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getApiErrorMessage(err, "Could not load pending students or supervisors."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   const handleAction = async (pk: number, action: "approve" | "reject") => {
     setActingId(pk);

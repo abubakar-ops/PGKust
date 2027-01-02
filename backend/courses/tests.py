@@ -5,17 +5,20 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import override_settings
 from django.urls import clear_url_caches, resolve, reverse
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from rest_framework.test import APITestCase
 
 from accounts.models import CustomUser, LecturerProfile, StudentProfile
 from fees.models import FeePayment
 from pgms import urls as project_urls
 from results.models import SemesterResultBatch
+from .views import AdminAllocationListView
 from .models import (
     AcademicSession, Course, CourseAllocation, CourseMaterial, Programme,
     Enrollment, Timetable,
@@ -78,6 +81,145 @@ class TimetableAPITests(TestCase):
         )
         Enrollment.objects.create(
             student=self.student, allocation=self.allocation, status="APPROVED",
+        )
+
+    def test_admin_allocation_list_query_count_does_not_scale_with_allocations(self):
+        SemesterResultBatch.objects.create(
+            session=self.session,
+            semester="FIRST",
+            programme_type="MSC",
+            status=SemesterResultBatch.Status.APPROVED,
+        )
+
+        def list_allocations(session_id):
+            request = APIRequestFactory().get(
+                "/api/courses/admin/allocations/",
+                {"session": session_id},
+            )
+            force_authenticate(request, user=self.admin)
+            with CaptureQueriesContext(connection) as queries:
+                response = AdminAllocationListView.as_view()(request)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            return response, len(queries)
+
+        initial_response, initial_query_count = list_allocations(self.session.id)
+        self.assertEqual(len(initial_response.data), 2)
+        self.assertEqual(initial_query_count, 1)
+
+        for index in range(3, 6):
+            course = Course.objects.create(
+                code=f"CSC70{index}",
+                title=f"Additional Course {index}",
+                credit_units=3,
+                semester="FIRST",
+                programme=self.programme,
+            )
+            CourseAllocation.objects.create(
+                lecturer=self.lecturer,
+                course=course,
+                session=self.session,
+                semester="FIRST",
+            )
+
+        phd_programme = Programme.objects.create(
+            name="Doctoral Computing", programme_type="PHD",
+        )
+        phd_batch = SemesterResultBatch.objects.create(
+            session=self.session,
+            semester="FIRST",
+            programme_type="PHD",
+            status=SemesterResultBatch.Status.REJECTED,
+        )
+        phd_course = Course.objects.create(
+            code="PHD701",
+            title="Doctoral Computing",
+            credit_units=3,
+            semester="FIRST",
+            programme=phd_programme,
+        )
+        phd_allocation = CourseAllocation.objects.create(
+            lecturer=self.lecturer,
+            course=phd_course,
+            session=self.session,
+            semester="FIRST",
+        )
+
+        second_semester_batch = SemesterResultBatch.objects.create(
+            session=self.session,
+            semester="SECOND",
+            programme_type="MSC",
+            status=SemesterResultBatch.Status.PENDING,
+        )
+        second_semester_course = Course.objects.create(
+            code="CSC706",
+            title="Second Semester Computing",
+            credit_units=3,
+            semester="SECOND",
+            programme=self.programme,
+        )
+        second_semester_allocation = CourseAllocation.objects.create(
+            lecturer=self.lecturer,
+            course=second_semester_course,
+            session=self.session,
+            semester="SECOND",
+        )
+
+        response, query_count = list_allocations(self.session.id)
+        self.assertEqual(len(response.data), 7)
+        self.assertEqual(query_count, initial_query_count)
+
+        allocations_by_id = {item["id"]: item for item in response.data}
+        self.assertEqual(allocations_by_id[self.allocation.id]["enrolled_count"], 1)
+        self.assertEqual(allocations_by_id[self.other_allocation.id]["enrolled_count"], 0)
+        self.assertEqual(
+            allocations_by_id[self.allocation.id]["result_batch_status"],
+            SemesterResultBatch.Status.APPROVED,
+        )
+        self.assertEqual(
+            allocations_by_id[phd_allocation.id]["result_batch_status"],
+            phd_batch.status,
+        )
+        self.assertEqual(
+            allocations_by_id[second_semester_allocation.id]["result_batch_status"],
+            second_semester_batch.status,
+        )
+
+        other_session = AcademicSession.objects.create(
+            name="2026/2027",
+            department_fee="1000.00",
+            start_date=date(2026, 10, 1),
+            end_date=date(2027, 7, 31),
+        )
+        other_session_batch = SemesterResultBatch.objects.create(
+            session=other_session,
+            semester="FIRST",
+            programme_type="MSC",
+            status=SemesterResultBatch.Status.REJECTED,
+        )
+        other_session_course = Course.objects.create(
+            code="CSC707",
+            title="Next Session Computing",
+            credit_units=3,
+            semester="FIRST",
+            programme=self.programme,
+        )
+        other_session_allocation = CourseAllocation.objects.create(
+            lecturer=self.lecturer,
+            course=other_session_course,
+            session=other_session,
+            semester="FIRST",
+        )
+        other_session_response, other_session_query_count = list_allocations(
+            other_session.id
+        )
+        self.assertEqual(other_session_query_count, initial_query_count)
+        self.assertEqual(len(other_session_response.data), 1)
+        self.assertEqual(
+            other_session_response.data[0]["id"], other_session_allocation.id
+        )
+        self.assertEqual(
+            other_session_response.data[0]["result_batch_status"],
+            other_session_batch.status,
         )
 
     def test_admin_can_create_update_list_and_delete_timetable(self):

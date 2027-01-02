@@ -5,7 +5,7 @@ import { getMyResults, getGPA } from "../../api/results";
 import { downloadTranscript } from "../../api/reports";
 import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 import type { Result, GPAResponse, SemesterGPA } from "../../types";
 
 const SEMESTER_LABEL: Record<string, string> = {

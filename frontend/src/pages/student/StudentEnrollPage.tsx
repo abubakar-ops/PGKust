@@ -5,7 +5,7 @@ import { getAvailableAllocations, getMyEnrollments, enroll } from "../../api/cou
 import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import Alert from "../../components/Alert";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 import type { AvailableAllocation, Enrollment } from "../../types";
 
 export default function StudentEnrollPage() {

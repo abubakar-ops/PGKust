@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { getNotifications, markAllRead, markRead } from "../api/notifications";
 import { getApiErrorMessage } from "../api/errorMessage";
 import type { Notification } from "../types";

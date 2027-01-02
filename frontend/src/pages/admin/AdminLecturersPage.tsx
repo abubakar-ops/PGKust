@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { getPendingLecturers, approveLecturer, updateLecturer } from "../../api/auth";
 import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
@@ -22,20 +22,20 @@ export default function AdminLecturersPage() {
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const { data } = await getPendingLecturers();
-      setLecturers(data);
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Could not load pending lecturers."));
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    let active = true;
+    void getPendingLecturers()
+      .then(({ data }) => {
+        if (active) setLecturers(data);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(getApiErrorMessage(err, "Could not load pending lecturers."));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
-
-  useEffect(() => { void load(); }, [load]);
 
   const handleAction = async (pk: number, action: "approve" | "reject") => {
     setActingId(pk);

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { changePassword, updateMyProfile } from "../api/auth";
 import { getApiErrorMessage } from "../api/errorMessage";
 import Alert from "../components/Alert";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 export default function ProfilePage() {
   const { user, updateUser, clearSession } = useAuth();

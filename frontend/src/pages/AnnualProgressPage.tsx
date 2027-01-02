@@ -5,7 +5,7 @@ import { approveAPR, createAPR, endorseAPR, getAPRs, submitAPR, updateAPR } from
 import type { APRDraft } from "../api/reports";
 import Alert from "../components/Alert";
 import LoadingSpinner from "../components/LoadingSpinner";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import type { AnnualProgressReport, APRStatus } from "../types";
 
 const STATUS_LABELS: Record<APRStatus, string> = {

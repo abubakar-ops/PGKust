@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { getFeeStatus, payManual } from "../../api/fees";
 import { getApiErrorMessage } from "../../api/errorMessage";
 import LoadingSpinner from "../../components/LoadingSpinner";
@@ -22,24 +22,37 @@ export default function StudentFeesPage() {
   const [amount, setAmount] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const lifecycle = useRef(0);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (generation: number) => {
+    if (lifecycle.current !== generation) return;
     try {
       const { data } = await getFeeStatus();
-      setFee(data);
+      if (lifecycle.current === generation) setFee(data);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to load fee status."));
+      if (lifecycle.current === generation) {
+        setError(getApiErrorMessage(err, "Failed to load fee status."));
+      }
     } finally {
-      setLoading(false);
+      if (lifecycle.current === generation) setLoading(false);
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const generation = ++lifecycle.current;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && lifecycle.current === generation) return load(generation);
+    });
+    return () => {
+      active = false;
+      if (lifecycle.current === generation) lifecycle.current += 1;
+    };
+  }, [load]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const generation = lifecycle.current;
     setError("");
     setSuccess("");
     if (!receipt) {
@@ -56,14 +69,19 @@ export default function StudentFeesPage() {
       formData.append("amount", amount);
       formData.append("receipt", receipt);
       await payManual(formData);
+      if (lifecycle.current !== generation) return;
       setSuccess("Payment submitted. It will be reviewed by the admin.");
       setAmount("");
       setReceipt(null);
-      await load();
+      setLoading(true);
+      setError("");
+      await load(generation);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Failed to submit payment."));
+      if (lifecycle.current === generation) {
+        setError(getApiErrorMessage(err, "Failed to submit payment."));
+      }
     } finally {
-      setSubmitting(false);
+      if (lifecycle.current === generation) setSubmitting(false);
     }
   };
 

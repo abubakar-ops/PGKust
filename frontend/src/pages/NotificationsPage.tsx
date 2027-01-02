@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 import { getNotifications, markRead, markAllRead } from "../api/notifications";
 import { getApiErrorMessage } from "../api/errorMessage";
 import LoadingSpinner from "../components/LoadingSpinner";
@@ -12,26 +12,64 @@ export default function NotificationsPage() {
   const [error, setError] = useState("");
   const navigate = useNavigate();
   const { loadUser } = useAuth();
+  const lifecycle = useRef(0);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    void getNotifications()
-      .then(({ data }) => {
-        setNotifications(data.results);
-        setError("");
-      })
-      .catch((err: unknown) => setError(getApiErrorMessage(err, "Could not load notifications.")))
-      .finally(() => setLoading(false));
+  const load = useCallback(async (generation: number) => {
+    if (lifecycle.current !== generation) return;
+    try {
+      const { data } = await getNotifications();
+      if (lifecycle.current !== generation) return;
+      setNotifications(data.results);
+      setError("");
+    } catch (err: unknown) {
+      if (lifecycle.current === generation) {
+        setError(getApiErrorMessage(err, "Could not load notifications."));
+      }
+    } finally {
+      if (lifecycle.current === generation) setLoading(false);
+    }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const generation = ++lifecycle.current;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active && lifecycle.current === generation) return load(generation);
+    });
+    return () => {
+      active = false;
+      if (lifecycle.current === generation) lifecycle.current += 1;
+    };
+  }, [load]);
 
-  const handleMarkRead = (pk: number) => void markRead(pk)
-    .then(load)
-    .catch((err: unknown) => setError(getApiErrorMessage(err, "Could not mark this notification as read.")));
-  const handleMarkAll = () => void markAllRead()
-    .then(load)
-    .catch((err: unknown) => setError(getApiErrorMessage(err, "Could not mark notifications as read.")));
+  const handleMarkRead = (pk: number) => {
+    const generation = lifecycle.current;
+    void markRead(pk)
+    .then(() => {
+      if (lifecycle.current !== generation) return;
+      setLoading(true);
+      return load(generation);
+    })
+    .catch((err: unknown) => {
+      if (lifecycle.current === generation) {
+        setError(getApiErrorMessage(err, "Could not mark this notification as read."));
+      }
+    });
+  };
+  const handleMarkAll = () => {
+    const generation = lifecycle.current;
+    void markAllRead()
+    .then(() => {
+      if (lifecycle.current !== generation) return;
+      setLoading(true);
+      return load(generation);
+    })
+    .catch((err: unknown) => {
+      if (lifecycle.current === generation) {
+        setError(getApiErrorMessage(err, "Could not mark notifications as read."));
+      }
+    });
+  };
 
   const handleOpen = (n: Notification) => {
     if (!n.is_read) handleMarkRead(n.id);
